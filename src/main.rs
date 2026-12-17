@@ -17,7 +17,7 @@ use std::time::Instant;
 const APP_NAME: &str = "Rusty Clicker";
 const AUTHORS: &str = "MrsRaptor";
 const REPO_URL: &str = "https://github.com/MrsRaptor/Rusty_Clicker";
-const README_FULL: &str = "/README";
+const README_FULL: &str = "/blob/main/README.md";
 const RELEASE: &str = "/releases";
 const REPORT_ISSUE: &str = "/issues";
 const CONTACT_DISCORD: &str = "https://discord.com/users/mrs.raptor";
