@@ -47,6 +47,7 @@ Base config for all shots: custom purple theme (`168,85,247` / `99,102,241`), 70
 | `light.png` | 477x707 | Light base, Main tab |
 | `overlay.png` | 230x68 | Collapsed always-on-top overlay ("hover to edit") |
 | `overlay_editor.png` | 260x285 | Overlay expanded by hover: CPS slider, presets, -10/-1/+1/+10 |
+| `roblox_fflags.png` | main window | Roblox FFlags tab, using a fake Roblox folder in %TEMP% (the real install is never touched; deleted afterwards) |
 
 ## Verify
 

@@ -13,14 +13,14 @@
   Processes are stopped by the specific PID that this script started.
 
 .PARAMETER SkipBuild   Use the existing target\release\rusty_clicker.exe.
-.PARAMETER Only        Subset of shots: main, settings, help, light, overlay, overlay_editor.
+.PARAMETER Only        Subset of shots: main, settings, help, light, overlay, overlay_editor, roblox_fflags.
 .PARAMETER OutDir      Output folder (default: <repo>\docs\images).
 #>
 [CmdletBinding()]
 param(
     [switch]$SkipBuild,
-    [ValidateSet('main', 'settings', 'help', 'light', 'overlay', 'overlay_editor')]
-    [string[]]$Only = @('main', 'settings', 'help', 'light', 'overlay', 'overlay_editor'),
+    [ValidateSet('main', 'settings', 'help', 'light', 'overlay', 'overlay_editor', 'roblox_fflags')]
+    [string[]]$Only = @('main', 'settings', 'help', 'light', 'overlay', 'overlay_editor', 'roblox_fflags'),
     [string]$OutDir
 )
 $ErrorActionPreference = 'Stop'
@@ -95,9 +95,10 @@ $shots = [ordered]@{
     light          = @{ cfg = @{ dark = $false };   tab = 'Main';     target = 'main' }
     overlay        = @{ cfg = @{ overlay = $true }; tab = 'Main';     target = 'overlay' }
     overlay_editor = @{ cfg = @{ overlay = $true }; tab = 'Main';     target = 'overlay'; hover = $true }
+    roblox_fflags  = @{ cfg = @{};                  tab = 'Roblox'; target = 'main'; fake = $true }
 }
 # Tab label centres in the reference main.png (window-relative, 100% DPI).
-$tabPoint = @{ Main = @(39, 91); Settings = @(105, 91); Help = @(170, 91) }
+$tabPoint = @{ Main = @(39, 91); Settings = @(105, 91); Help = @(170, 91); Roblox = @(252, 91) }
 
 if (Get-Process -Name rusty_clicker -ErrorAction SilentlyContinue) {
     throw 'A Rusty Clicker instance is already running. Close it first (the script will not kill processes it did not start).'
@@ -156,7 +157,16 @@ try {
         $s = $shots[$name]
         try {
             if (Test-Path $legacyCfg) { Remove-Item $legacyCfg -Force }   # make sure the exe-side config wins
-            [IO.File]::WriteAllText($cfgPath, (New-Cfg $s.cfg), (New-Object Text.UTF8Encoding $false))
+            $over = $s.cfg
+            if ($s.fake) {
+                # Fake Roblox install in a temp folder: the real Roblox install is never read or written.
+                $fakeRoot = Join-Path ([IO.Path]::GetTempPath()) 'rusty_fake_roblox\Versions'
+                $fakeVer = Join-Path $fakeRoot 'version-0123456789abcdef'
+                New-Item -ItemType Directory -Force $fakeVer | Out-Null
+                [IO.File]::WriteAllBytes((Join-Path $fakeVer 'RobloxPlayerBeta.exe'), [byte[]]@())
+                $over = @{ fflags = [ordered]@{ enabled = $true; preset = 'LowEnd'; roblox_dir = $fakeRoot; allowlist_checked = 4102444800 } }
+            }
+            [IO.File]::WriteAllText($cfgPath, (New-Cfg $over), (New-Object Text.UTF8Encoding $false))
             $proc = Start-Process -FilePath $exe -PassThru
             $procId = [uint32]$proc.Id
             $main = Wait-Window $procId 'Rusty Clicker'
@@ -195,6 +205,8 @@ try {
         }
     }
 } finally {
+    $fk = Join-Path ([IO.Path]::GetTempPath()) 'rusty_fake_roblox'
+    if (Test-Path $fk) { Remove-Item $fk -Recurse -Force }
     if ($proc -and -not $proc.HasExited) { Stop-Process -Id $proc.Id -Force }
     [void][RcWin]::SetCursorPos($startCursor.X, $startCursor.Y)
     foreach ($p in @($cfgPath, $legacyCfg)) {

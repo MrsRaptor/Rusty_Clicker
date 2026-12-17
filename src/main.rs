@@ -2,6 +2,8 @@
 
 mod config;
 mod engine;
+mod fflags;
+mod fflags_ui;
 mod keys;
 mod winutil;
 
@@ -31,6 +33,7 @@ enum Tab {
     Main,
     Settings,
     Help,
+    Roblox,
 }
 
 /// Palette derived from the theme; the two user colours drive all accents/gradients.
@@ -141,6 +144,7 @@ struct App {
     last_sample: Instant,
     last_clicks: u64,
     actual_cps: f32,
+    ff: fflags_ui::Runtime,
 }
 
 impl App {
@@ -149,7 +153,9 @@ impl App {
         let shared = Shared::new(cfg.cps, cfg.click_priority, cfg.button);
         shared.failsafe_secs.store(cfg.failsafe_secs, Relaxed);
         engine::start(shared.clone(), cfg.macro_vk);
+        let ff = fflags_ui::Runtime::new(&cfg);
         let app = Self {
+            ff,
             cps_text: cfg.cps.to_string(),
             saved: cfg.clone(),
             cfg,
@@ -324,6 +330,7 @@ impl App {
                 (Tab::Main, "Main"),
                 (Tab::Settings, "Settings"),
                 (Tab::Help, "Help"),
+                (Tab::Roblox, "Roblox FFlags"),
             ] {
                 let sel = self.tab == t;
                 let txt =
@@ -490,7 +497,7 @@ impl App {
                 );
             });
             ui.horizontal_wrapped(|ui| {
-                for s in [5u32, 10, 30, 60] {
+                for s in [1u32, 5u32, 10, 30, 60] {
                     if ui
                         .selectable_label(self.cfg.failsafe_secs == s, format!("{s} s"))
                         .clicked()
@@ -621,6 +628,12 @@ impl App {
                 );
                 ui.label(self.cfg.failsafe_secs.to_string());
             });
+            ui.label(
+                RichText::new(
+                    "Roblox FFlags - separate tab: edits only Roblox's ClientAppSettings.json (allowlisted flags). Roblox must be restarted for changes to apply; turning it off restores your original file.",
+                )
+                .small(),
+            );
         });
 
         // Contact
@@ -869,6 +882,7 @@ impl eframe::App for App {
         let ctx = ui.ctx().clone();
         let active = self.shared.active.load(Relaxed);
         self.sample_cps(active);
+        self.ff_tick(&ctx);
         let p = self.pal();
         let before = (self.cfg.dark, self.cfg.color_a, self.cfg.color_b);
         ui.painter().rect_filled(ui.max_rect(), 0.0, p.bg);
@@ -893,6 +907,7 @@ impl eframe::App for App {
                         Tab::Main => self.main_tab(ui, &p, active),
                         Tab::Settings => self.settings_tab(ui, &p),
                         Tab::Help => self.help_tab(ui, &p),
+                        Tab::Roblox => self.roblox_tab(ui, &p),
                     });
 
                 ui.add_space(6.0);

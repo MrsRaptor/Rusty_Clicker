@@ -71,10 +71,50 @@ key and the CPS. It is click-through and never takes keyboard focus, so it will 
 
 Shows the app name, authors, the repository link and this guide.
 
+### Roblox FFlags tab
+
+![Roblox FFlags](docs/images/roblox_fflags.png)
+
+Helps low-end PCs by writing a few graphics settings ("Fast Flags") into Roblox's
+`ClientSettings\ClientAppSettings.json`. It only edits that JSON file; it never injects into, hooks or
+closes Roblox.
+
+- **Enable Roblox FFlags** master toggle. Turning it off restores your original file.
+- **Roblox folder**: the newest `%LOCALAPPDATA%\Roblox\Versions\version-...` folder that contains
+  `RobloxPlayerBeta.exe` is detected automatically and shown with its version and a found/not-found
+  status. *Browse...* lets you correct it (pick the `Versions` folder or a `version-...` folder; picking
+  `Versions` keeps following Roblox updates). Bloxstrap/Fishstrap-style locations are not scanned.
+- **Presets**: Low-end PC, Balanced, Quality, Custom, plus a searchable editor with descriptions, safe
+  ranges and per-flag reset. Only allowlisted flags can be set.
+- **Auto re-apply**: while enabled, the app checks on start and every ~45 s (cheap, no busy loop). When Roblox
+  updates (new version folder) or the file no longer matches, your saved flags are applied again.
+- **Backup/restore**: the first time a version folder is touched the original file is copied to
+  `ClientAppSettings.json.rusty-backup` beside it (never overwritten). Your other flags are kept (merged);
+  managed flags are recorded in `ClientAppSettings.json.rusty-state`. *Restore original* / turning the
+  toggle off puts the original back (or removes the file if none existed) in every managed folder. Edits
+  you make to the file by hand after applying are replaced by the backup on restore.
+- **Restart notice**: Roblox reads flags only at startup, so a banner says *Restart Roblox for changes to
+  take effect* (worded by whether Roblox is currently running, via a read-only process list check).
+- **Allowlist**: since Sept 2025 Roblox ignores flags that are not on its
+  [official allowlist](https://devforum.roblox.com/t/allowlist-for-local-client-configuration-via-fast-flags/3966569).
+  The app fetches the list from Roblox's client settings service
+  (`clientsettingscdn.roblox.com`, setting `DFStringAllowedPublicFlags`, HTTPS only, size/format checked,
+  never executed) about once a day while enabled, or on *Check allowlist for updates*, and caches it in
+  `config.json`. If offline it uses the bundled list (verified 2026-12-17, 18 flags). *Import allowlist...*
+  loads a JSON file manually. The list is signed by Roblox but the signature cannot be verified here (no
+  public key is published), so it is treated as a convenience; the DevForum post is the reference.
+
+Preset notes: Low-end also sets grass movement reduction 0 and texture quality 1; Balanced adds grass movement reduction 50 and CSG detail distances 2000/1000/1500/2500; Quality sets texture quality 3 and all CSG distances to 10000.
+
+Honest limits: no FPS gain is guaranteed (presets are conservative starting points, not measured results);
+some value ranges are not documented by Roblox; Roblox updates or the allowlist may change at any time;
+changes only take effect after Roblox is restarted.
+
 ## Where is my configuration?
 
 Saved automatically on every change to `config.json` **in the same folder as `rusty_clicker.exe`**, so
-deleting that folder removes everything (the app writes nothing else). If the exe sits in a read-only folder
+deleting that folder removes everything (apart from the Roblox FFlags backup/state files written next to
+Roblox's `ClientAppSettings.json` while that feature is on; turn it off to restore and remove them). If the exe sits in a read-only folder
 (e.g. Program Files), settings fall back to `%APPDATA%\RustyClicker` and Settings shows a note.
 Delete `config.json` to reset everything.
 

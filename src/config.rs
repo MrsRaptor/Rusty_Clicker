@@ -86,6 +86,8 @@ pub struct Config {
     pub overlay: bool,
     /// Overlay top-left in virtual-screen pixels (None = default top-right of the primary screen).
     pub overlay_pos: Option<[i32; 2]>,
+    /// Roblox FFlags tab settings (desired flags, chosen folder, cached allowlist, applied state).
+    pub fflags: crate::fflags::Settings,
 }
 
 /// CPS preset buttons. 0 is a "minimum" button and selects MIN_CPS (1 CPS).
@@ -107,6 +109,7 @@ impl Default for Config {
             failsafe_secs: 10,
             overlay: false,
             overlay_pos: None,
+            fflags: crate::fflags::Settings::default(),
         }
     }
 }
