@@ -25,7 +25,7 @@ the PC: it sleeps between clicks instead of busy-waiting, so it does not freeze 
 - **Speed settings** – set the CPS with the slider, the preset buttons
   (0, 50, 100, 250, 500, 750, 1000) or by typing an exact value (1–1000).
   The **0** button picks the minimum, 1 CPS.
-- **Fast Flag** – a performance mode (see below).
+- **Click Priority** – boosts the program's own clicking (see below).
 - **START / STOP** – you can also start and stop with the buttons, but the macro key is easier
   because the pointer stays where you want to click.
 
@@ -42,11 +42,11 @@ the PC: it sleeps between clicks instead of busy-waiting, so it does not freeze 
 
 ![Light theme](docs/images/light.png)
 
-### Fast Flag
+### Click Priority
 
-A performance mode that, **only while clicking**, asks Windows for a 1 ms timer, raises the
-clicker's own priority slightly and refreshes its UI less often. Everything is undone when you stop.
-It makes the clicker lighter and steadier; it does **not** raise a game's FPS or change the game.
+Boosts the program's own clicking. **Only while clicking**, it asks Windows for a 1 ms timer, raises the
+clicker's own priority slightly (above normal) and refreshes its UI less often. Everything is undone when you stop.
+It makes the clicker's clicks steadier; it does **not** raise a game's FPS or change the game.
 
 ### Fail-safe
 
@@ -94,14 +94,26 @@ Delete `config.json` to reset everything.
 
 New versions are published on the repository's **Releases** page:
 
-[https://github.com/MrsRaptor/Rusty_Clicker/tree/main/release](https://github.com/MrsRaptor/Rusty_Clicker/tree/main/releases)
+[https://github.com/MrsRaptor/Rusty_Clicker/releases](https://github.com/MrsRaptor/Rusty_Clicker/releases)
 
-1. Open the Releases page (replace the placeholder with the real repository URL once it exists).
+1. Open the Releases page.
 2. Pick the newest release and download `rusty_clicker.exe` (or the zip) from **Assets**.
 3. Put it in any folder and run it. No installer is needed. To update, download the newer file and
    replace the old one – your settings stay in `config.json` beside it (copy that file next to the new exe to keep them).
 4. Windows SmartScreen may warn about an unsigned app; only run files downloaded from the official
    Releases page.
+
+   ---
+
+   ## Report issues / Contact
+
+   Found a bug or have a suggestion? Report it here: <https://github.com/MrsRaptor/Rusty_Clicker/issues>
+   or contact me on Discord: <https://discord.com/users/mrs.raptor>
+
+   [![Report an issue](https://img.shields.io/badge/Report%20an%20issue-GitHub-181717?style=for-the-badge&logo=github)](https://github.com/MrsRaptor/Rusty_Clicker/issues)
+   [![Contact on Discord](https://img.shields.io/badge/Contact%20on-Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.com/users/mrs.raptor)
+
+   ---
 
 ## For developers
 

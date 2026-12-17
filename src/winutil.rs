@@ -26,14 +26,30 @@ pub fn make_no_activate(h: HWND) {
 /// Resize without activating or moving (physical pixels).
 pub fn resize(h: HWND, w: i32, ht: i32) {
     unsafe {
-        let _ = SetWindowPos(h, None, 0, 0, w, ht, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+        let _ = SetWindowPos(
+            h,
+            None,
+            0,
+            0,
+            w,
+            ht,
+            SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
+        );
     }
 }
 
 /// Move the window (physical virtual-screen pixels) without activating it.
 pub fn move_to(h: HWND, x: i32, y: i32) {
     unsafe {
-        let _ = SetWindowPos(h, None, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        let _ = SetWindowPos(
+            h,
+            None,
+            x,
+            y,
+            0,
+            0,
+            SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+        );
     }
 }
 
@@ -47,7 +63,12 @@ fn virtual_screen() -> (i32, i32, i32, i32) {
     unsafe {
         let l = GetSystemMetrics(SM_XVIRTUALSCREEN);
         let t = GetSystemMetrics(SM_YVIRTUALSCREEN);
-        (l, t, l + GetSystemMetrics(SM_CXVIRTUALSCREEN), t + GetSystemMetrics(SM_CYVIRTUALSCREEN))
+        (
+            l,
+            t,
+            l + GetSystemMetrics(SM_CXVIRTUALSCREEN),
+            t + GetSystemMetrics(SM_CYVIRTUALSCREEN),
+        )
     }
 }
 

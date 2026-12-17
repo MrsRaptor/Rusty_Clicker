@@ -23,7 +23,15 @@ pub enum Theme {
 }
 
 impl Theme {
-    pub const ALL: [Theme; 7] = [Theme::Dark, Theme::Light, Theme::Ocean, Theme::Sunset, Theme::Forest, Theme::Purple, Theme::Custom];
+    pub const ALL: [Theme; 7] = [
+        Theme::Dark,
+        Theme::Light,
+        Theme::Ocean,
+        Theme::Sunset,
+        Theme::Forest,
+        Theme::Purple,
+        Theme::Custom,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -64,7 +72,8 @@ pub struct Config {
     #[serde(default = "custom_theme")]
     pub theme: Theme,
     pub cps: u32,
-    pub fast_flag: bool,
+    #[serde(alias = "fast_flag")]
+    pub click_priority: bool,
     /// Windows virtual-key code of the macro (hotkey) that toggles clicking.
     pub macro_vk: u32,
     pub dark: bool,
@@ -89,7 +98,7 @@ impl Default for Config {
         Self {
             theme: Theme::Dark,
             cps: 20,
-            fast_flag: true,
+            click_priority: true,
             macro_vk: 0x31, // "1"
             dark: true,
             color_a: [0xCE, 0x42, 0x2B], // rust orange
@@ -108,7 +117,9 @@ impl Config {
     }
 
     fn exe_path() -> Option<PathBuf> {
-        std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join("config.json")))
+        std::env::current_exe()
+            .ok()
+            .and_then(|e| e.parent().map(|d| d.join("config.json")))
     }
 
     /// Chosen once: beside the exe if that folder is writable, else %APPDATA% (flag = fell back).
@@ -131,7 +142,9 @@ impl Config {
 
     pub fn load() -> Self {
         let read = |p: Option<PathBuf>| -> Option<Config> {
-            std::fs::read_to_string(p?).ok().and_then(|s| serde_json::from_str(&s).ok())
+            std::fs::read_to_string(p?)
+                .ok()
+                .and_then(|s| serde_json::from_str(&s).ok())
         };
         let here = Self::path();
         let existed = here.as_ref().is_some_and(|p| p.exists());
@@ -183,7 +196,11 @@ mod tests {
 
     #[test]
     fn roundtrip_and_partial_config() {
-        let c = Config { cps: 77, dark: false, ..Config::default() };
+        let c = Config {
+            cps: 77,
+            dark: false,
+            ..Config::default()
+        };
         let s = serde_json::to_string(&c).unwrap();
         assert_eq!(serde_json::from_str::<Config>(&s).unwrap(), c);
         // Missing fields fall back to defaults.

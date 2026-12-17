@@ -26,7 +26,7 @@ const MAX_SLICE: Duration = Duration::from_millis(25);
 pub struct Shared {
     pub active: AtomicBool,
     pub cps: AtomicU32,
-    pub fast_flag: AtomicBool,
+    pub click_priority: AtomicBool,
     pub button: AtomicU32, // 0 left, 1 right, 2 middle
     pub clicks: AtomicU64,
     pub hotkey_ok: AtomicBool,
@@ -41,11 +41,11 @@ pub struct Shared {
 }
 
 impl Shared {
-    pub fn new(cps: u32, fast: bool, button: Button) -> Arc<Self> {
+    pub fn new(cps: u32, priority: bool, button: Button) -> Arc<Self> {
         Arc::new(Self {
             active: AtomicBool::new(false),
             cps: AtomicU32::new(cps.clamp(MIN_CPS, MAX_CPS)),
-            fast_flag: AtomicBool::new(fast),
+            click_priority: AtomicBool::new(priority),
             button: AtomicU32::new(button as u32),
             clicks: AtomicU64::new(0),
             hotkey_ok: AtomicBool::new(false),
@@ -110,7 +110,9 @@ fn hotkey_loop(shared: Arc<Shared>, vk: u32) {
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
             match msg.message {
                 WM_HOTKEY => shared.toggle(),
-                WM_APP => shared.hotkey_ok.store(register(msg.wParam.0 as u32), Relaxed),
+                WM_APP => shared
+                    .hotkey_ok
+                    .store(register(msg.wParam.0 as u32), Relaxed),
                 _ => {}
             }
         }
@@ -122,9 +124,14 @@ struct Timer(HANDLE);
 impl Timer {
     fn new() -> Option<Self> {
         unsafe {
-            CreateWaitableTimerExW(None, None, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS)
-                .ok()
-                .map(Timer)
+            CreateWaitableTimerExW(
+                None,
+                None,
+                CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
+                TIMER_ALL_ACCESS,
+            )
+            .ok()
+            .map(Timer)
         }
     }
 
@@ -151,14 +158,19 @@ impl Drop for Timer {
 
 /// Sleeps until `target`; only the final SPIN_TAIL is spun. Returns false if
 /// clicking was switched off while waiting.
-fn wait_until(shared: &Shared, timer: &Option<Timer>, target: Instant, stop_at: Option<Instant>) -> bool {
+fn wait_until(
+    shared: &Shared,
+    timer: &Option<Timer>,
+    target: Instant,
+    stop_at: Option<Instant>,
+) -> bool {
     loop {
         if !shared.active.load(Relaxed) {
             return false;
         }
         let now = Instant::now();
         if stop_at.is_some_and(|s| now >= s) {
-            // Fail-safe: stop clicking; the idle path releases Fast Flag boosts.
+            // Fail-safe: stop clicking; the idle path releases Click Priority boosts.
             shared.tripped.store(true, Relaxed);
             shared.active.store(false, Relaxed);
             return false;
@@ -188,7 +200,14 @@ fn send_clicks(button: u32, n: usize) {
     let mk = |flags| INPUT {
         r#type: INPUT_MOUSE,
         Anonymous: INPUT_0 {
-            mi: MOUSEINPUT { dx: 0, dy: 0, mouseData: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 },
+            mi: MOUSEINPUT {
+                dx: 0,
+                dy: 0,
+                mouseData: 0,
+                dwFlags: flags,
+                time: 0,
+                dwExtraInfo: 0,
+            },
         },
     };
     // Press/release pairs for the whole batch go out in one SendInput call.
@@ -202,7 +221,7 @@ fn send_clicks(button: u32, n: usize) {
     }
 }
 
-/// Applies / reverts the Fast Flag performance mode. Idempotent per state change.
+/// Applies / reverts the Click Priority boost. Idempotent per state change.
 fn apply_fast(on: bool, applied: &mut bool) {
     if on == *applied {
         return;
@@ -236,8 +255,7 @@ fn click_loop(shared: Arc<Shared>) {
                 g = cv.wait_timeout(g, Duration::from_millis(500)).unwrap().0;
             }
         }
-        apply_fast(shared.fast_flag.load(Relaxed), &mut fast_applied);
-
+        apply_fast(shared.click_priority.load(Relaxed), &mut fast_applied);
         let mut next = Instant::now();
         let (mut win_cps, mut win_start, mut win_sent) = (0u32, next, 0u64);
         let limit = shared.failsafe_secs.load(Relaxed);
@@ -258,7 +276,8 @@ fn click_loop(shared: Arc<Shared>) {
             }
             let batch = if nominal > 1 {
                 let owed = (win_start.elapsed().as_secs_f64() * cps as f64) as u64;
-                owed.saturating_sub(win_sent).clamp(nominal, (cps / 20) as u64)
+                owed.saturating_sub(win_sent)
+                    .clamp(nominal, (cps / 20) as u64)
             } else {
                 1
             };
@@ -273,8 +292,8 @@ fn click_loop(shared: Arc<Shared>) {
             if now > next + interval * 2 {
                 next = now + interval;
             }
-            // Follow Fast Flag changes made in the UI while running.
-            apply_fast(shared.fast_flag.load(Relaxed), &mut fast_applied);
+            // Follow Click Priority changes made in the UI while running.
+            apply_fast(shared.click_priority.load(Relaxed), &mut fast_applied);
         }
     }
 }
@@ -308,7 +327,10 @@ mod tests {
         s.set_active(false);
         let n = s.clicks.load(Relaxed);
         let want = MAX_CPS as u64;
-        assert!((want * 9 / 10..=want * 21 / 20).contains(&n), "clicks in 1s at {MAX_CPS} CPS: {n}");
+        assert!(
+            (want * 9 / 10..=want * 21 / 20).contains(&n),
+            "clicks in 1s at {MAX_CPS} CPS: {n}"
+        );
     }
 
     #[test]
@@ -323,6 +345,10 @@ mod tests {
         assert!(!s.active.load(Relaxed) && s.tripped.load(Relaxed));
         let n = s.clicks.load(Relaxed);
         std::thread::sleep(Duration::from_millis(200));
-        assert_eq!(n, s.clicks.load(Relaxed), "clicks continued after fail-safe");
+        assert_eq!(
+            n,
+            s.clicks.load(Relaxed),
+            "clicks continued after fail-safe"
+        );
     }
 }
