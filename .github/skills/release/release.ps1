@@ -8,6 +8,12 @@
 .PARAMETER SkipTests      Skip cargo test.
 .PARAMETER RestoreVersion Put Cargo.toml / Cargo.lock back to their original content at the end (throwaway runs).
 .PARAMETER AllowDirty     Continue even if the working tree has uncommitted changes (they are always listed).
+.PARAMETER Retag          The tag vX.Y.Z already exists: repackage it and compare the previous tag to it (tag-to-tag).
+.PARAMETER FromTag        Compare from this tag instead of the automatically detected previous tag.
+
+  Plain-language notes: write .github\skills\release\whats-new\vX.Y.Z.md (see the existing file for the format:
+  "## Heading", paragraphs, "- bullets", **bold**). It is shown as "What's new for everyone" at the top of the HTML
+  and the Markdown notes, above the technical commit list.
 #>
 [CmdletBinding()]
 param(
@@ -15,7 +21,9 @@ param(
     [switch]$DryRun,
     [switch]$SkipTests,
     [switch]$RestoreVersion,
-    [switch]$AllowDirty
+    [switch]$AllowDirty,
+    [switch]$Retag,
+    [string]$FromTag
 )
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
@@ -56,8 +64,19 @@ try {
         Warn "working tree is dirty (the release should be built from a clean, committed state)."
     } else { Info "clean" }
     Info ("branch: " + (git rev-parse --abbrev-ref HEAD))
-    $lastTag = git tag --list 'v*' --sort=-v:refname | Select-Object -First 1
-    if (git tag --list $tag) { throw "Tag $tag already exists locally." }
+    $allTags = @(git tag --list 'v*' --sort=-v:refname)
+    $tagExists = [bool](git tag --list $tag)
+    if ($tagExists -and -not $Retag) { throw "Tag $tag already exists locally. Use -Retag to repackage it (compares the previous tag to $tag)." }
+    if ($tagExists) {
+        # Repackaging an existing tag: compare the tag before it with the tag itself.
+        $lastTag = $allTags | Where-Object { $_ -ne $tag } | Where-Object { [version]($_.TrimStart('v') -replace '-.*$') -lt [version]($Version -replace '-.*$') } | Select-Object -First 1
+        $toRef = $tag
+        Warn "tag $tag already exists; packaging the CURRENT working tree but listing changes $lastTag..$tag."
+    } else {
+        $lastTag = $allTags | Select-Object -First 1
+        $toRef = 'HEAD'
+    }
+    if ($FromTag) { $lastTag = $FromTag }
 
     # --- 2. version bump
     Step "Version bump -> $Version"
@@ -130,8 +149,8 @@ try {
         Info "$zipName  sha256 $hash"
 
         # First release (no previous tag): ALL commits in history. Otherwise: lastTag..HEAD.
-        $range = if ($lastTag) { "$lastTag..HEAD" } else { 'HEAD' }
-        $rangeText = if ($lastTag) { "$lastTag...$tag (HEAD)" } else { "full history up to HEAD" }
+        $range = if ($lastTag) { "$lastTag..$toRef" } else { $toRef }
+        $rangeText = if ($lastTag) { "$lastTag...$tag" + $(if ($toRef -eq 'HEAD') { ' (HEAD)' } else { '' }) } else { "full history up to $toRef" }
         $raw = @(git log $range --no-merges --pretty=format:'%h%x1f%s%x1f%an%x1f%ad' --date=short)
         $commits = @($raw | Where-Object { $_ } | ForEach-Object {
             $p = $_ -split [char]0x1f
@@ -154,6 +173,38 @@ try {
         $smart = 'The exe is not code-signed, so Windows SmartScreen or your antivirus may warn ("Windows protected your PC"). Choose More info -> Run anyway. You can verify the download against the SHA-256 above; the source is public in this repository.'
         $enc = { param($s) [System.Net.WebUtility]::HtmlEncode([string]$s) }
 
+        # --- plain-language "What's new" (hand-written, per release): whats-new\vX.Y.Z.md
+        $plainFile = Join-Path $PSScriptRoot "whats-new\$tag.md"
+        $plainMd = ''; $plainHtml = ''
+        if (Test-Path $plainFile) {
+            $plainMd = (Get-Content $plainFile -Raw -Encoding utf8).Trim()
+            $inl = { param($s) $e = & $enc $s; $e = [regex]::Replace($e, '\*\*(.+?)\*\*', '<strong>$1</strong>'); [regex]::Replace($e, '`([^`]+)`', '<code>$1</code>') }
+            $sb = New-Object Text.StringBuilder; $inList = $false; $para = @()
+            $flush = { if ($para.Count) { [void]$sb.Append("<p>$(& $inl ($para -join ' '))</p>"); $script:para = @() } }
+            foreach ($line in ($plainMd -split "`r?`n")) {
+                if ($line -match '^\s*(-|\d+\.)\s+(.*)$') {
+                    $want = if ($Matches[1] -eq '-') { 'ul' } else { 'ol' }
+                    $itemText = $Matches[2]
+                    if ($para.Count) { [void]$sb.Append("<p>$(& $inl ($para -join ' '))</p>"); $para = @() }
+                    if ($inList -and $inList -ne $want) { [void]$sb.Append("</$inList>"); $inList = $false }
+                    if (-not $inList) { [void]$sb.Append("<$want class=`"plain`">"); $inList = $want }
+                    [void]$sb.Append("<li>$(& $inl $itemText)</li>")
+                    continue
+                }
+                if ($inList) { [void]$sb.Append("</$inList>"); $inList = $false }
+                if ($line -match '^\s*#{2,3}\s+(.*)$') { if ($para.Count) { [void]$sb.Append("<p>$(& $inl ($para -join ' '))</p>"); $para = @() }; [void]$sb.Append("<h3>$(& $enc $Matches[1])</h3>"); continue }
+                if ($line.Trim() -eq '') { if ($para.Count) { [void]$sb.Append("<p>$(& $inl ($para -join ' '))</p>"); $para = @() }; continue }
+                $para += $line.Trim()
+            }
+            if ($inList) { [void]$sb.Append("</$inList>") }
+            if ($para.Count) { [void]$sb.Append("<p>$(& $inl ($para -join ' '))</p>") }
+            $plainHtml = $sb.ToString()
+        } else {
+            Warn "no plain-language notes found ($plainFile); the release notes will only have the technical list."
+        }
+        $plainMdBlock = if ($plainMd) { "## What's new for everyone`n`n$plainMd`n`n" } else { '' }
+        $plainHtmlBlock = if ($plainHtml) { "<section class=`"card`"><h2>What's new for everyone</h2>$plainHtml</section>" } else { '' }
+
         # --- RELEASE_NOTES.md (GitHub release body)
         $mdLog = if ($count -eq 0) { '- (no commits)' }
         elseif ($hasTypes) { ($groups | ForEach-Object { "### $($_.Title)`n" + (($_.Items | ForEach-Object { "- $($_.Subject) (``$($_.Hash)``)" }) -join "`n") }) -join "`n`n" }
@@ -163,7 +214,7 @@ try {
 
 Released $date - $countText ($rangeText)
 
-## What's changed
+$plainMdBlock## Technical changes (commit list)
 
 $mdLog
 
@@ -223,6 +274,8 @@ main { position:relative; margin-top:-40px; padding:0 20px 48px; }
 ul.commits { list-style:none; margin:8px 0 0; padding:0; }
 ul.commits li { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; padding:9px 0; border-top:1px solid var(--border); }
 ul.commits li:first-child { border-top:0; }
+ul.plain, ol.plain { margin:6px 0 10px; padding-left:22px; } ul.plain li, ol.plain li { margin:6px 0; }
+.card p { margin:.5em 0; }
 .hash { font:.82rem ui-monospace,Consolas,monospace; background:var(--code); color:var(--accent); border-radius:6px; padding:1px 7px; }
 .msg { flex:1 1 280px; }
 .meta { color:var(--muted); font-size:.82rem; }
@@ -246,9 +299,10 @@ footer { text-align:center; color:var(--muted); font-size:.85rem; padding-bottom
   </div>
 </header>
 <main><div class="wrap">
+  {{PLAIN}}
   <section class="card">
-    <h2>What's changed</h2>
-    <p class="muted">Range: {{RANGE}}</p>
+    <h2>Technical changes</h2>
+    <p class="muted">Commit list for developers. Range: {{RANGE}}</p>
     {{COMMITS}}
   </section>
   <section class="card">
@@ -286,7 +340,7 @@ footer { text-align:center; color:var(--muted); font-size:.85rem; padding-bottom
 </html>
 '@
         $htmlOut = $htmlTemplate
-        $map = [ordered]@{ '{{COMMITS}}' = $commitHtml; '{{TAG}}' = (& $enc $tag); '{{DATE}}' = $date; '{{COUNTTEXT}}' = (& $enc $countText)
+        $map = [ordered]@{ '{{PLAIN}}' = $plainHtmlBlock; '{{COMMITS}}' = $commitHtml; '{{TAG}}' = (& $enc $tag); '{{DATE}}' = $date; '{{COUNTTEXT}}' = (& $enc $countText)
             '{{RANGE}}' = (& $enc $rangeText); '{{ZIP}}' = (& $enc $zipName); '{{HASH}}' = $hash; '{{SMART}}' = (& $enc $smart) }
         foreach ($k in $map.Keys) { $htmlOut = $htmlOut.Replace($k, [string]$map[$k]) }
         [IO.File]::WriteAllText((Join-Path $dist 'RELEASE_NOTES.html'), $htmlOut, (New-Object Text.UTF8Encoding($false)))

@@ -40,3 +40,9 @@ The user does the GitHub part manually. Based on the "How to release" section of
 - Never push, tag, or publish; never touch the user's `config.json`; never kill processes by name (PID only, and the script kills none).
 - Fix any warnings the script reports (old version in docs, placeholders) before the user publishes.
 - Do not commit unless the user asks; leave the bumped version in place unless the run was a throwaway.
+
+## Re-packaging an existing tag and plain-language notes
+
+- release.ps1 -Version X.Y.Z -Retag lists changes between the previous version tag and the existing tag vX.Y.Z (tag-to-tag). Use -FromTag vA.B.C to pick the starting tag. The zip is still built from the current working tree.
+- The HTML/Markdown notes include a plain-language section read from .github\skills\release\whats-new\vX.Y.Z.md (headings, bullets, numbered steps, **bold**, backtick code). Write it for non-technical users before releasing; a warning is printed if it is missing. The commit list follows as Technical changes.
+
