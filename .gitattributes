@@ -1,0 +1,19 @@
+# Normalise line endings in the repository
+* text=auto
+
+*.rs    text diff=rust
+*.toml  text
+*.json  text
+*.md    text diff=markdown
+
+# Cargo.lock is generated; keep as text but collapse in diffs/stats
+Cargo.lock text linguist-generated
+
+# Binaries
+*.png   binary
+*.ico   binary
+*.exe   binary
+*.dll   binary
+
+# Docs
+docs/images/** linguist-documentation
