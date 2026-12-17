@@ -214,7 +214,7 @@ header.hero { background:linear-gradient(135deg,#7c2d12 0%,#c2410c 45%,#f97316 1
 .pill { background:rgba(255,255,255,.18); border:1px solid rgba(255,255,255,.3); border-radius:999px; padding:4px 14px; font-size:.9rem; backdrop-filter:blur(4px); }
 #theme { position:absolute; top:18px; right:18px; background:rgba(255,255,255,.18); color:#fff; border:1px solid rgba(255,255,255,.4); border-radius:999px; padding:8px 16px; font:inherit; font-size:.9rem; cursor:pointer; }
 #theme:hover { background:rgba(255,255,255,.3); }
-main { margin-top:-40px; padding:0 20px 48px; }
+main { position:relative; margin-top:-40px; padding:0 20px 48px; }
 .card { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:24px 28px; margin-bottom:22px; box-shadow:var(--shadow); transition:background .25s,border-color .25s; }
 .card h2 { margin:0 0 4px; font-size:1.3rem; }
 .card h3 { margin:22px 0 6px; font-size:1.02rem; color:var(--accent); }
